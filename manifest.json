@@ -1,13 +1,18 @@
 {
   "name": "NARIUS By Abhinash",
   "short_name": "NARIUS",
-  "description": "Professional Billing & POS Software by Abhinash",
-  "start_url": "./index.html",
+  "description": "Billing & POS software for NARIUS By Abhinash",
+  "start_url": "./dashboard.html",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#F5D76E",
   "theme_color": "#F5D76E",
-  "orientation": "portrait",
+  "orientation": "any",
   "icons": [
     { "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "shortcuts": [
+    { "name": "New Bill", "url": "./billing.html" },
+    { "name": "Dashboard", "url": "./dashboard.html" }
   ]
 }

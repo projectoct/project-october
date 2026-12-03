@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Your Bill - NARIUS By Abhinash</title>
+  <meta name="theme-color" content="#F5D76E">
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="bill-page customer-bill-page">
+  <main class="customer-bill-main">
+    <div class="customer-bill-stage">
+      <div id="receipt" class="customer-receipt-wrap">
+        <p class="empty-state">Loading your bill…</p>
+      </div>
+
+      <button type="button" class="btn customer-download" id="download-bill" disabled>
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>
+        DOWNLOAD BILL
+      </button>
+
+      <section class="customer-cafe" aria-label="Cafe">
+        <p class="customer-cafe-label">Visit our cafe</p>
+        <a class="customer-cafe-url" id="cafe-url" href="https://greatbelgiumwaffle.netlify.app/" target="_blank" rel="noopener">greatbelgiumwaffle.netlify.app</a>
+        <a class="btn customer-menu" id="view-menu" href="https://greatbelgiumwaffle.netlify.app/" target="_blank" rel="noopener">VIEW MENU</a>
+      </section>
+
+      <p class="bill-error" id="bill-error" hidden></p>
+    </div>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="js/qrcode.min.js"></script>
+  <script src="js/qr.js"></script>
+  <script src="js/supabase-client.js"></script>
+  <script src="js/db.js"></script>
+  <script src="js/pdf-generator.js"></script>
+  <script src="js/receipt.js"></script>
+  <script src="js/bill-view.js"></script>
+</body>
+</html>
