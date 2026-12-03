@@ -3,49 +3,62 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>NARIUS By Abhinash - Sign In</title>
-  <link rel="stylesheet" href="css/style.css">
+  <title>Sign In - NARIUS By Abhinash</title>
+  <meta name="theme-color" content="#E3B341">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.json">
-  <meta name="theme-color" content="#F5D76E">
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="NARIUS">
+  <link rel="stylesheet" href="css/style.css">
+  <script>try{var t=localStorage.getItem('narius_theme');if(!t){t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>
 </head>
-<body class="auth-page light-mode">
-  <div class="auth-container">
+<body class="auth-page">
+  <main class="auth-container">
     <div class="auth-card">
       <div class="auth-header">
-        <div class="auth-logo">N</div>
-        <div class="auth-brand">NARIUS By Abhinash</div>
+        <img class="auth-wordmark" src="assets/brand/narius-logo.png" alt="NARIUS By Abhinash">
         <h1>Sign In</h1>
-        <p>Welcome to your billing software</p>
+        <p>Billing software for your business</p>
       </div>
 
-      <form id="login-form">
+      <div id="login-message" class="auth-message" role="status" aria-live="polite"></div>
+
+      <form id="login-form" autocomplete="on">
         <div class="form-group">
-          <label for="login-id">User ID</label>
-          <input type="text" id="login-id" name="username" placeholder="Enter your ID" required>
+          <label for="login-id">Admin ID</label>
+          <input type="text" id="login-id" name="username" placeholder="Enter your ID"
+                 autocomplete="username" autocapitalize="none" spellcheck="false" required>
         </div>
-        <div class="form-group password-toggle">
+
+        <div class="form-group">
           <label for="login-password">Password</label>
-          <input type="password" id="login-password" name="password" placeholder="Enter your password" required>
-          <button type="button" class="password-toggle-btn" aria-label="Toggle password visibility">
-            <span></span>
-          </button>
+          <div class="password-toggle">
+            <input type="password" id="login-password" name="password" placeholder="Enter your password"
+                   autocomplete="current-password" required>
+            <button type="button" class="password-toggle-btn" id="toggle-password"
+                    aria-label="Show password" aria-pressed="false" title="Show password"></button>
+          </div>
         </div>
+
         <div class="form-group">
-          <button type="submit" class="btn btn-primary btn-block">Sign In</button>
+          <button type="submit" class="btn btn-primary btn-block" id="login-btn">Sign In</button>
         </div>
       </form>
 
-      <div id="login-message" class="auth-message"></div>
+      <p class="auth-footnote">Authorised access only. Sessions are protected by Supabase Auth.</p>
     </div>
-  </div>
+  </main>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/supabase-client.js"></script>
   <script src="js/login.js"></script>
+  <script src="js/icons.js"></script>
   <script>
-    document.addEventListener('DOMContentLoaded', () => {
+    document.addEventListener('DOMContentLoaded', function () {
       window.initLoginPage();
     });
   </script>
+  <script src="js/pwa.js"></script>
 </body>
 </html>

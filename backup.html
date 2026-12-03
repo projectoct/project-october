@@ -4,91 +4,99 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Backup - NARIUS By Abhinash</title>
-  <link rel="stylesheet" href="css/style.css">
+  <meta name="theme-color" content="#E3B341">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="NARIUS">
+  <link rel="stylesheet" href="css/style.css">
+  <script>try{var t=localStorage.getItem('narius_theme');if(!t){t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>
 </head>
-<body class="light-mode">
+<body data-page="backup">
   <div class="app-wrapper">
     <nav class="top-nav">
       <div class="nav-brand">
-        <div class="logo-icon">N</div>
-        <span>NARIUS</span>
+        <button class="hamburger" id="nav-toggle" aria-label="Open menu" aria-expanded="false"><span></span><span></span><span></span></button>
+        <img class="nav-wordmark" src="assets/brand/narius-logo.png" alt="NARIUS By Abhinash">
       </div>
       <div class="nav-actions">
-        <button class="btn btn-icon" id="theme-toggle" aria-label="Toggle dark mode">
-          <span></span>
-        </button>
-        <div class="user-profile">
-          <span id="user-initial">U</span>
-        </div>
+        <button class="btn btn-icon" id="theme-toggle" aria-label="Toggle dark mode"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor" stroke="none"/></svg></button>
+        <div class="user-profile"><span id="user-initial">U</span></div>
       </div>
     </nav>
+
     <div class="app-body">
       <aside class="sidebar">
-        <ul class="sidebar-nav" id="backup-sidebar">
-          <li><a href="dashboard.html" class="active"><span class="nav-icon">📊</span> Dashboard</a></li>
-          <li><a href="billing.html" class=""><span class="nav-icon">🧾</span> New Billing</a></li>
-          <li><a href="sales.html" class=""><span class="nav-icon">📜</span> Sales History</a></li>
-          <li><a href="customers.html" class=""><span class="nav-icon">👥</span> Customers</a></li>
-          <li><a href="products.html" class=""><span class="nav-icon">📦</span> Products</a></li>
-          <li><a href="inventory.html" class=""><span class="nav-icon">📋</span> Inventory</a></li>
-          <li><a href="expenses.html" class=""><span class="nav-icon">💸</span> Expenses</a></li>
-          <li><a href="analytics.html" class=""><span class="nav-icon">📈</span> Analytics</a></li>
-          <li><a href="backup.html" class="active"><span class="nav-icon">💾</span> Backup</a></li>
-          <li><a href="settings.html" class=""><span class="nav-icon">⚙️</span> Settings</a></li>
+        <div class="sidebar-brand"><img class="sidebar-wordmark" src="assets/brand/narius-logo-white.png" alt="NARIUS By Abhinash"></div>
+        <ul class="sidebar-nav">
+          <li><a href="dashboard.html"><span class="nav-icon" data-icon="dashboard"></span> Dashboard</a></li>
+          <li><a href="billing.html"><span class="nav-icon" data-icon="billing"></span> New Billing</a></li>
+          <li><a href="sales.html"><span class="nav-icon" data-icon="sales"></span> Sales History</a></li>
+          <li><a href="customers.html"><span class="nav-icon" data-icon="customers"></span> Customers</a></li>
+          <li><a href="products.html"><span class="nav-icon" data-icon="products"></span> Products</a></li>
+          <li><a href="inventory.html"><span class="nav-icon" data-icon="inventory"></span> Inventory</a></li>
+          <li><a href="expenses.html"><span class="nav-icon" data-icon="expenses"></span> Expenses</a></li>
+          <li><a href="analytics.html"><span class="nav-icon" data-icon="analytics"></span> Analytics</a></li>
+          <li><a href="backup.html" class="active"><span class="nav-icon" data-icon="backup"></span> Backup</a></li>
+          <li><a href="settings.html"><span class="nav-icon" data-icon="settings"></span> Settings</a></li>
         </ul>
-        <div class="sidebar-footer">
-          <button class="btn btn-outline" id="logout-btn">Sign Out</button>
-        </div>
+        <div class="sidebar-footer"><button class="btn btn-outline" id="logout-btn"><span class="nav-icon" data-icon="arrowRight"></span><span class="nav-label">Sign Out</span></button></div>
       </aside>
+
       <main class="main-content">
         <header class="page-header">
-          <h1>Backup & Restore</h1>
-        </div>
+          <h1>Backup &amp; Restore</h1>
+          <p>Download a validated copy of your business records, or restore a previous backup.</p>
+        </header>
+
         <div class="card">
-          <h2>Data Backup</h2>
-          <p>Your data is stored securely in Supabase (PostgreSQL).</p>
-          <button class="btn btn-primary" onclick="exportData()">Export Data (JSON)</button>
-          <button class="btn btn-outline" style="margin-left:1rem;" onclick="importData()">Import Data (JSON)</button>
-          <input type="file" id="import-file" style="display:none;" accept=".json">
-          <div class="mt-3">
-            <p><strong>Sync status:</strong> <span id="sync-status">● Online</span></p>
+          <h2>Data overview</h2>
+          <div id="backup-counts"><p class="empty-state">Loading…</p></div>
+        </div>
+
+        <div class="card">
+          <h2>Export</h2>
+          <p class="text-muted">A JSON backup contains every record needed to rebuild the business. Excel exports are for reporting and do not replace a backup.</p>
+          <div class="backup-actions">
+            <button class="btn btn-primary mt-2" id="export-data" type="button">Download backup (JSON)</button>
+            <button class="btn btn-outline mt-2" id="export-xlsx-all" type="button">Export Excel workbook</button>
           </div>
+          <div class="sound-row mt-3">
+            <div class="sound-copy"><strong>Automatic daily backup</strong><small id="auto-backup-note">Off</small></div>
+            <label class="check-row"><input type="checkbox" id="auto-backup-input"><span>Download once per day when this page opens</span></label>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Offline bills</h2>
+          <p class="text-muted">Bills created while offline: <strong id="pending-count">0</strong></p>
+          <button class="btn btn-outline mt-2" id="sync-now" type="button">Sync now</button>
+        </div>
+
+        <div class="card">
+          <h2>Restore backup</h2>
+          <p class="text-muted">Restoring merges the backup into the current database. Existing records with the same IDs are updated; records not in the backup are kept. A safety copy of the current data is downloaded automatically before anything is written.</p>
+          <div class="field mt-2">
+            <label for="restore-file">Backup file (.json)</label>
+            <input type="file" id="restore-file" accept="application/json,.json">
+          </div>
+          <div id="restore-summary" class="text-muted mt-2"></div>
+          <p class="form-error" id="restore-error" hidden></p>
+          <button class="btn btn-danger mt-2" id="restore-btn" type="button" disabled>Restore selected backup</button>
         </div>
       </main>
     </div>
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="js/supabase-client.js"></script>
   <script src="js/login.js"></script>
+  <script src="js/icons.js"></script>
   <script src="js/db.js"></script>
-  <script>
-    document.addEventListener('DOMContentLoaded', async () => {
-      const user = window.initProtectedPage ? window.initProtectedPage() : null;
-      if (!user) return;
-      document.getElementById('sync-status').textContent = navigator.onLine ? '● Online' : '● Offline';
-    });
-    async function exportData() {
-      try {
-        const [bills, customers, products, expenses] = await Promise.all([db.getBills(), db.getCustomers(), db.getProducts(), db.getExpenses()]);
-        const data = { bills, customers, products, expenses, exportedAt: new Date().toISOString() };
-        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a'); a.href = url; a.download = `narius-backup-${Date.now()}.json`; a.click();
-      } catch(err) { alert('Export failed: ' + err.message); }
-    }
-    function importData() { document.getElementById('import-file').click(); }
-    document.getElementById('import-file')?.addEventListener('change', async (e) => {
-      const file = e.target.files[0]; if (!file) return;
-      const text = await file.text();
-      try {
-        const data = JSON.parse(text);
-        if (confirm('Import will overwrite existing data. Continue?')) {
-          alert('Import functionality requires manual restoration via Supabase dashboard.');
-        }
-      } catch(err) { alert('Invalid file: ' + err.message); }
-    });
-  </script>
+  <script src="js/export.js"></script>
+  <script src="js/pages.js"></script>
+  <script src="js/pwa.js"></script>
 </body>
 </html>

@@ -1,13 +1,37 @@
 {
+  "id": "./",
   "name": "NARIUS By Abhinash",
   "short_name": "NARIUS",
-  "description": "Professional Billing & POS Software by Abhinash",
-  "start_url": "./index.html",
+  "description": "Billing & POS software for NARIUS By Abhinash",
+  "lang": "en-IN",
+  "dir": "ltr",
+  "start_url": "./dashboard.html",
+  "scope": "./",
   "display": "standalone",
-  "background_color": "#F5D76E",
-  "theme_color": "#F5D76E",
-  "orientation": "portrait",
+  "display_override": ["standalone", "minimal-ui"],
+  "background_color": "#F6F3EC",
+  "theme_color": "#E3B341",
+  "orientation": "any",
+  "categories": ["business", "productivity", "food"],
+  "prefer_related_applications": false,
   "icons": [
+    { "src": "assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
     { "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "shortcuts": [
+    {
+      "name": "New Bill",
+      "short_name": "Billing",
+      "url": "./billing.html",
+      "icons": [{ "src": "assets/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Dashboard",
+      "short_name": "Dashboard",
+      "url": "./dashboard.html",
+      "icons": [{ "src": "assets/icons/icon-192.png", "sizes": "192x192" }]
+    }
   ]
 }

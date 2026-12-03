@@ -4,51 +4,136 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Products - NARIUS By Abhinash</title>
-  <link rel="stylesheet" href="css/style.css">
+  <meta name="theme-color" content="#E3B341">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="NARIUS">
+  <link rel="stylesheet" href="css/style.css">
+  <script>try{var t=localStorage.getItem('narius_theme');if(!t){t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>
 </head>
-<body class="light-mode">
+<body data-page="products">
   <div class="app-wrapper">
     <nav class="top-nav">
       <div class="nav-brand">
-        <div class="logo-icon">N</div>
-        <span>NARIUS</span>
+        <button class="hamburger" id="nav-toggle" aria-label="Open menu" aria-expanded="false"><span></span><span></span><span></span></button>
+        <img class="nav-wordmark" src="assets/brand/narius-logo.png" alt="NARIUS By Abhinash">
       </div>
       <div class="nav-actions">
-        <button class="btn btn-icon" id="theme-toggle" aria-label="Toggle dark mode">
-          <span></span>
-        </button>
-        <div class="user-profile">
-          <span id="user-initial">U</span>
-        </div>
+        <span class="status-pill" id="offline-status"><span class="status-dot"></span>Online</span>
+        <button class="btn btn-icon theme-toggle" id="theme-toggle" aria-label="Toggle dark mode" aria-pressed="false"></button>
+        <div class="user-profile"><span id="user-initial">U</span></div>
       </div>
     </nav>
+
     <div class="app-body">
       <aside class="sidebar">
-        <ul class="sidebar-nav" id="products-sidebar">
-          <li><a href="dashboard.html" class="active"><span class="nav-icon">📊</span> Dashboard</a></li>
-          <li><a href="billing.html" class=""><span class="nav-icon">🧾</span> New Billing</a></li>
-          <li><a href="sales.html" class=""><span class="nav-icon">📜</span> Sales History</a></li>
-          <li><a href="customers.html" class=""><span class="nav-icon">👥</span> Customers</a></li>
-          <li><a href="products.html" class="active"><span class="nav-icon">📦</span> Products</a></li>
-          <li><a href="inventory.html" class=""><span class="nav-icon">📋</span> Inventory</a></li>
-          <li><a href="expenses.html" class=""><span class="nav-icon">💸</span> Expenses</a></li>
-          <li><a href="analytics.html" class=""><span class="nav-icon">📈</span> Analytics</a></li>
-          <li><a href="backup.html" class=""><span class="nav-icon">💾</span> Backup</a></li>
-          <li><a href="settings.html" class=""><span class="nav-icon">⚙️</span> Settings</a></li>
+        <div class="sidebar-brand"><img class="sidebar-wordmark" src="assets/brand/narius-logo-white.png" alt="NARIUS By Abhinash"></div>
+        <ul class="sidebar-nav">
+          <li><a href="dashboard.html"><span class="nav-icon" data-icon="dashboard"></span> Dashboard</a></li>
+          <li><a href="billing.html"><span class="nav-icon" data-icon="billing"></span> New Billing</a></li>
+          <li><a href="orders.html"><span class="nav-icon" data-icon="orders"></span> Orders</a></li>
+          <li><a href="kots.html"><span class="nav-icon" data-icon="kitchen"></span> Kitchen (KOT)</a></li>
+          <li><a href="sales.html"><span class="nav-icon" data-icon="sales"></span> Sales History</a></li>
+          <li><a href="customers.html"><span class="nav-icon" data-icon="customers"></span> Customers</a></li>
+          <li><a href="products.html" class="active"><span class="nav-icon" data-icon="products"></span> Products</a></li>
+          <li><a href="inventory.html"><span class="nav-icon" data-icon="inventory"></span> Inventory</a></li>
+          <li><a href="expenses.html"><span class="nav-icon" data-icon="expenses"></span> Expenses</a></li>
+          <li><a href="analytics.html"><span class="nav-icon" data-icon="analytics"></span> Analytics</a></li>
+          <li><a href="backup.html"><span class="nav-icon" data-icon="backup"></span> Backup</a></li>
+          <li><a href="settings.html"><span class="nav-icon" data-icon="settings"></span> Settings</a></li>
         </ul>
-        <div class="sidebar-footer">
-          <button class="btn btn-outline" id="logout-btn">Sign Out</button>
-        </div>
+        <div class="sidebar-footer"><button class="btn btn-outline" id="logout-btn"><span class="nav-icon" data-icon="arrowRight"></span><span class="nav-label">Sign Out</span></button></div>
       </aside>
+
       <main class="main-content">
         <header class="page-header">
           <h1>Products</h1>
+          <p>Only name, price and category are required. Add-ons are optional.</p>
         </header>
+
+        <div class="card product-form-card">
+          <div class="card-head-row">
+            <h2 id="product-form-title">Add product</h2>
+            <span class="text-muted" id="product-form-note">Available for billing immediately.</span>
+          </div>
+          <form id="product-form" novalidate>
+            <div class="product-form-grid">
+              <div class="form-group">
+                <label for="p-name">Product name <span class="req">*</span></label>
+                <input type="text" id="p-name" required maxlength="120" placeholder="e.g. Golden Honey Butter">
+              </div>
+              <div class="form-group">
+                <label for="p-selling">Selling price (₹) <span class="req">*</span></label>
+                <input type="number" id="p-selling" min="0" step="0.01" required inputmode="decimal" placeholder="70">
+              </div>
+              <div class="form-group">
+                <label for="p-category">Category <span class="req">*</span></label>
+                <select id="p-category" required></select>
+              </div>
+              <div class="form-group">
+                <label for="p-gst">GST % <span class="optional">optional</span></label>
+                <input type="number" id="p-gst" min="0" max="100" step="0.01" value="0" inputmode="decimal">
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="p-description">Description <span class="optional">optional</span></label>
+              <input type="text" id="p-description" maxlength="240" placeholder="Short description for the product list">
+            </div>
+
+            <div class="variant-block">
+              <label class="check-row">
+                <input type="checkbox" id="p-has-variants">
+                <span>This product has sizes or variants</span>
+              </label>
+              <div id="p-variants-wrap" hidden>
+                <div id="p-variants" class="variant-rows"></div>
+                <button type="button" class="btn btn-ghost btn-small" id="add-variant-row">Add another size</button>
+              </div>
+            </div>
+
+            <div class="addon-map-block">
+              <div class="addon-map-head">
+                <label>Add-ons offered with this product <span class="optional">optional</span></label>
+                <p class="text-muted small">Only the groups ticked here appear when this product is tapped in billing.</p>
+              </div>
+              <div id="p-addon-groups" class="addon-map-list">
+                <p class="text-muted small">Loading add-on groups…</p>
+              </div>
+            </div>
+
+            <details class="advanced-details">
+              <summary>Advanced &amp; inventory (optional)</summary>
+              <div class="product-form-grid mt-2">
+                <div class="form-group"><label for="p-sku">SKU</label><input type="text" id="p-sku" maxlength="60"></div>
+                <div class="form-group"><label for="p-purchase">Purchase price (₹)</label><input type="number" id="p-purchase" min="0" step="0.01" value="0" inputmode="decimal"></div>
+                <div class="form-group"><label for="p-stock">Stock quantity</label><input type="number" id="p-stock" min="0" step="1" value="0" inputmode="numeric"></div>
+                <div class="form-group"><label for="p-min">Minimum stock</label><input type="number" id="p-min" min="0" step="1" value="0" inputmode="numeric"></div>
+              </div>
+              <label class="check-row mt-1">
+                <input type="checkbox" id="p-track">
+                <span>Track inventory for this product</span>
+              </label>
+              <p class="text-muted small">Stock is only reduced for tracked products. Untracked products can always be sold.</p>
+            </details>
+
+            <p class="form-error" id="product-form-error" hidden></p>
+            <div class="form-actions">
+              <button class="btn btn-primary" type="submit" id="product-submit">Save Product</button>
+              <button class="btn btn-ghost" type="button" id="product-cancel" hidden>Cancel edit</button>
+            </div>
+          </form>
+        </div>
+
         <div class="card">
-          <button class="btn btn-primary" onclick="addProduct()">+ Add Product</button>
+          <div class="card-head-row">
+            <h2>Product catalogue</h2>
+            <span class="text-muted" id="products-summary"></span>
+          </div>
           <div class="table-wrapper" id="products-table-container">
-            <p class="empty-state">No products yet.</p>
+            <p class="empty-state">Loading…</p>
           </div>
         </div>
       </main>
@@ -58,42 +143,9 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/supabase-client.js"></script>
   <script src="js/login.js"></script>
+  <script src="js/icons.js"></script>
   <script src="js/db.js"></script>
-  <script>
-    document.addEventListener('DOMContentLoaded', async () => {
-      const user = window.initProtectedPage ? window.initProtectedPage() : null;
-      if (!user) return;
-      const container = document.getElementById('products-table-container');
-      try {
-        const products = await db.getProducts();
-        if (products.length === 0) { container.innerHTML = '<p class="empty-state">No products yet.</p>'; return; }
-        let html = '<table class="data-table"><thead><tr><th>Name</th><th>SKU</th><th>Price</th><th>Stock</th><th>GST</th></tr></thead><tbody>';
-        products.forEach(p => {
-          const low = (p.stock_quantity || 0) <= (p.min_stock_level || 0);
-          html += `<tr><td>${p.name}</td><td>${p.sku || '-'}</td><td>₹${(p.selling_price || 0).toFixed(2)}</td><td>${p.stock_quantity || 0}</td><td style="color:${low ? '#d14343' : '#00a859'}">${low ? 'Low Stock' : 'OK'}</td></tr>`;
-        });
-        html += '</tbody></table>';
-        container.innerHTML = html;
-      } catch(err) { container.innerHTML = '<p class="empty-state">Error loading products.</p>'; console.error(err); }
-    });
-    async function addProduct() {
-      const name = prompt('Product name:'); if (!name) return;
-      const price = parseFloat(prompt('Selling price:')) || 0;
-      const gst = parseFloat(prompt('GST rate % (e.g. 18):')) || 18;
-      const stock = parseInt(prompt('Initial stock:')) || 0;
-      try {
-        await db.createProduct({ name, selling_price: price, gst_rate: gst, stock_quantity: stock });
-        const container = document.getElementById('products-table-container');
-        const products = await db.getProducts();
-        let html = '<table class="data-table"><thead><tr><th>Name</th><th>SKU</th><th>Price</th><th>Stock</th><th>GST</th></tr></thead><tbody>';
-        products.forEach(p => {
-          const low = (p.stock_quantity || 0) <= (p.min_stock_level || 0);
-          html += `<tr><td>${p.name}</td><td>${p.sku || '-'}</td><td>₹${(p.selling_price || 0).toFixed(2)}</td><td>${p.stock_quantity || 0}</td><td style="color:${low ? '#d14343' : '#00a859'}">${low ? 'Low Stock' : 'OK'}</td></tr>`;
-        });
-        html += '</tbody></table>';
-        container.innerHTML = html;
-      } catch(err) { alert('Error: ' + err.message); }
-    }
-  </script>
+  <script src="js/pages.js"></script>
+  <script src="js/pwa.js"></script>
 </body>
 </html>

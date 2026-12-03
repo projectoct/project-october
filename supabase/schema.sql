@@ -1,45 +1,31 @@
--- ============================================================================
--- NARIUS By Abhinash - Supabase Database Schema
--- Simple ID/Password Authentication (No Supabase Auth)
--- Safe to run multiple times (IF NOT EXISTS)
--- Run this in your Supabase SQL Editor: https://app.supabase.com/project/_/sql
--- ============================================================================
+# ============================================================================
+# NARIUS By Abhinash - Supabase schema (reference)
+#
+# Auth model: Supabase Auth (email + password). The browser maps the Admin ID
+# to <id>@narius.local and signs in with supabase.auth.signInWithPassword.
+# RLS keys off auth.uid(); there is no client-side password check.
+#
+# This file is safe to re-run. It does NOT create an admin account - create the
+# Auth user first, then insert the matching row in public.users.
+# See supabase/AUTH-SETUP.md.
+# ============================================================================
 
 create extension if not exists "pgcrypto";
 
--- ============================================================================
--- USERS (Simple ID/Password authentication - replaces Supabase Auth)
--- ============================================================================
-create table if not exists users (
-  id uuid default gen_random_uuid() primary key,
+-- ------------------------------------------------------------------ profiles
+-- Mirrors auth.users. id MUST equal auth.users.id.
+create table if not exists public.users (
+  id uuid primary key references auth.users(id) on delete cascade,
   username text unique not null,
-  password_hash text not null,
-  role text default 'owner',
-  created_at timestamptz default now(),
-  updated_at timestamptz default now()
+  password_hash text not null default '!', -- legacy, unused
+  role text not null default 'owner',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
 );
 
-insert into users (username, password_hash, role) values 
-  ('admin', '$2a$10$K7.L1FjG8QwZ5eR6tY8uOeP4qW2rT1aS3dF5gH6jK7lM8nO9pQ0rS', 'owner')
-on conflict (username) do nothing;
-
--- ============================================================================
--- LOGIN ATTEMPTS (for rate limiting and lockout tracking)
--- ============================================================================
-create table if not exists login_attempts (
-  id uuid default gen_random_uuid() primary key,
-  username text not null,
-  attempt_count integer default 1,
-  locked_until timestamptz,
-  created_at timestamptz default now()
-);
-
--- ============================================================================
--- BUSINESS PROFILE
--- ============================================================================
-create table if not exists business_profiles (
-  id uuid default gen_random_uuid() primary key,
-  user_id uuid references users(id) on delete cascade not null,
+create table if not exists public.business_profiles (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null unique references public.users(id) on delete cascade,
   business_name text not null default 'NARIUS By Abhinash',
   business_address text,
   business_phone text,
@@ -51,32 +37,26 @@ create table if not exists business_profiles (
   currency text default 'INR',
   tax_name text default 'GST',
   default_tax_rate numeric default 18,
-  created_at timestamptz default now(),
-  updated_at timestamptz default now()
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
 );
 
--- ============================================================================
--- CUSTOMERS
--- ============================================================================
-create table if not exists customers (
-  id uuid default gen_random_uuid() primary key,
-  user_id uuid references users(id) on delete cascade not null,
+create table if not exists public.customers (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.users(id) on delete cascade,
   name text not null,
   phone text,
   address text,
   gst_number text,
   total_purchases numeric default 0,
   outstanding_balance numeric default 0,
-  created_at timestamptz default now(),
-  updated_at timestamptz default now()
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
 );
 
--- ============================================================================
--- PRODUCTS / INVENTORY
--- ============================================================================
-create table if not exists products (
-  id uuid default gen_random_uuid() primary key,
-  user_id uuid references users(id) on delete cascade not null,
+create table if not exists public.products (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.users(id) on delete cascade,
   name text not null,
   sku text,
   barcode text,
@@ -89,17 +69,14 @@ create table if not exists products (
   hsn_code text,
   gst_rate numeric default 18,
   is_active boolean default true,
-  created_at timestamptz default now(),
-  updated_at timestamptz default now()
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
 );
 
--- ============================================================================
--- BILLS / INVOICES
--- ============================================================================
-create table if not exists bills (
-  id uuid default gen_random_uuid() primary key,
-  user_id uuid references users(id) on delete cascade not null,
-  customer_id uuid references customers(id) on delete set null,
+create table if not exists public.bills (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.users(id) on delete cascade,
+  customer_id uuid references public.customers(id) on delete set null,
   bill_number text not null,
   bill_date timestamptz default now(),
   customer_name text,
@@ -116,18 +93,15 @@ create table if not exists bills (
   notes text,
   is_synced boolean default true,
   offline_id text,
-  created_at timestamptz default now(),
-  updated_at timestamptz default now(),
-  unique(user_id, bill_number)
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (user_id, bill_number)
 );
 
--- ============================================================================
--- BILL ITEMS (line items)
--- ============================================================================
-create table if not exists bill_items (
-  id uuid default gen_random_uuid() primary key,
-  bill_id uuid references bills(id) on delete cascade not null,
-  product_id uuid references products(id) on delete set null,
+create table if not exists public.bill_items (
+  id uuid primary key default gen_random_uuid(),
+  bill_id uuid not null references public.bills(id) on delete cascade,
+  product_id uuid references public.products(id) on delete set null,
   product_name text not null,
   hsn_code text,
   quantity numeric not null default 1,
@@ -138,155 +112,147 @@ create table if not exists bill_items (
   tax_rate numeric default 18,
   tax_amount numeric default 0,
   total numeric not null default 0,
-  created_at timestamptz default now()
+  created_at timestamptz not null default now()
 );
 
--- ============================================================================
--- PAYMENTS (detailed payment records)
--- ============================================================================
-create table if not exists payments (
-  id uuid default gen_random_uuid() primary key,
-  user_id uuid references users(id) on delete cascade not null,
-  bill_id uuid references bills(id) on delete cascade not null,
+create table if not exists public.payments (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.users(id) on delete cascade,
+  bill_id uuid not null references public.bills(id) on delete cascade,
   amount numeric not null default 0,
   method text not null,
   upi_transaction_id text,
   card_last_four text,
   paid_at timestamptz default now(),
   notes text,
-  created_at timestamptz default now()
+  created_at timestamptz not null default now()
 );
 
--- ============================================================================
--- EXPENSES
--- ============================================================================
-create table if not exists expenses (
-  id uuid default gen_random_uuid() primary key,
-  user_id uuid references users(id) on delete cascade not null,
+create table if not exists public.expenses (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.users(id) on delete cascade,
   category text not null,
   description text,
   amount numeric not null default 0,
   expense_date timestamptz default now(),
-  created_at timestamptz default now()
+  created_at timestamptz not null default now()
 );
 
--- ============================================================================
--- AUDIT LOGS
--- ============================================================================
-create table if not exists audit_logs (
-  id uuid default gen_random_uuid() primary key,
-  user_id uuid references users(id) on delete set null,
+create table if not exists public.audit_logs (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references public.users(id) on delete set null,
   action text not null,
   table_name text,
   record_id uuid,
   old_data jsonb,
   new_data jsonb,
-  created_at timestamptz default now()
+  created_at timestamptz not null default now()
 );
 
--- ============================================================================
--- OFFLINE SYNC QUEUE
--- ============================================================================
-create table if not exists offline_sync_queue (
-  id uuid default gen_random_uuid() primary key,
-  user_id uuid references users(id) on delete cascade not null,
-  operation text not null,
-  table_name text not null,
-  record_data jsonb not null,
-  offline_id text not null,
-  created_at timestamptz default now()
+-- Rate limiting is handled by Supabase Auth. This table is kept for history
+-- only and is not writable from the browser.
+create table if not exists public.login_attempts (
+  id uuid primary key default gen_random_uuid(),
+  username text not null,
+  attempt_count integer default 1,
+  locked_until timestamptz,
+  created_at timestamptz not null default now()
 );
 
--- ============================================================================
--- INDEXES for performance
--- ============================================================================
-create index if not exists idx_bills_user_id on bills(user_id);
-create index if not exists idx_bills_bill_number on bills(bill_number);
-create index if not exists idx_bills_customer_id on bills(customer_id);
-create index if not exists idx_bills_created_at on bills(created_at);
-create index if not exists idx_bill_items_bill_id on bill_items(bill_id);
-create index if not exists idx_payments_bill_id on payments(bill_id);
-create index if not exists idx_customers_user_id on customers(user_id);
-create index if not exists idx_products_user_id on products(user_id);
-create index if not exists idx_expenses_user_id on expenses(user_id);
-create index if not exists idx_offline_sync_user on offline_sync_queue(user_id);
-create index if not exists idx_users_username on users(username);
+-- ------------------------------------------------------------------- indexes
+create index if not exists idx_bills_user_id on public.bills(user_id);
+create index if not exists idx_bills_bill_number on public.bills(bill_number);
+create index if not exists idx_bills_customer_id on public.bills(customer_id);
+create index if not exists idx_bills_created_at on public.bills(created_at);
+create index if not exists idx_bill_items_bill_id on public.bill_items(bill_id);
+create index if not exists idx_payments_bill_id on public.payments(bill_id);
+create index if not exists idx_customers_user_id on public.customers(user_id);
+create index if not exists idx_products_user_id on public.products(user_id);
+create index if not exists idx_expenses_user_id on public.expenses(user_id);
 
--- ============================================================================
--- ROW LEVEL SECURITY (RLS)
--- Proper policies for multi-tenant data isolation
--- ============================================================================
-alter table users enable row level security;
-alter table business_profiles enable row level security;
-alter table customers enable row level security;
-alter table products enable row level security;
-alter table bills enable row level security;
-alter table bill_items enable row level security;
-alter table payments enable row level security;
-alter table expenses enable row level security;
-alter table audit_logs enable row level security;
-alter table offline_sync_queue enable row level security;
-alter table login_attempts enable row level security;
+-- ----------------------------------------------------------------------- RLS
+alter table public.users enable row level security;
+alter table public.business_profiles enable row level security;
+alter table public.customers enable row level security;
+alter table public.products enable row level security;
+alter table public.bills enable row level security;
+alter table public.bill_items enable row level security;
+alter table public.payments enable row level security;
+alter table public.expenses enable row level security;
+alter table public.audit_logs enable row level security;
+alter table public.login_attempts enable row level security;
 
--- ============================================================================
--- RLS POLICIES (users can only access their own data)
--- ============================================================================
--- Users: can manage their own record
-create policy "Users can manage own record" on users for all using (auth.uid() = id);
+-- Owner can read/update their own profile row.
+drop policy if exists "Users can manage own record" on public.users;
+create policy "Users can manage own record" on public.users
+  for all using (auth.uid() = id) with check (auth.uid() = id);
 
--- Business profiles: users can manage their own
-create policy "Users can manage own business profile" on business_profiles for all using (auth.uid() = user_id);
+drop policy if exists "Users can manage own business profile" on public.business_profiles;
+create policy "Users can manage own business profile" on public.business_profiles
+  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
--- Customers: users can manage their own customers
-create policy "Users can manage own customers" on customers for all using (auth.uid() = user_id);
+drop policy if exists "Users can manage own customers" on public.customers;
+create policy "Users can manage own customers" on public.customers
+  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
--- Products: users can manage their own products
-create policy "Users can manage own products" on products for all using (auth.uid() = user_id);
+drop policy if exists "Users can manage own products" on public.products;
+create policy "Users can manage own products" on public.products
+  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
--- Bills: users can manage their own bills
-create policy "Users can manage own bills" on bills for all using (auth.uid() = user_id);
+drop policy if exists "Users can manage own bills" on public.bills;
+create policy "Users can manage own bills" on public.bills
+  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
--- Bill items: users can manage items on their own bills
-create policy "Users can manage own bill items" on bill_items for all using (
-  exists (select 1 from bills where bills.id = bill_items.bill_id and bills.user_id = auth.uid())
-);
+drop policy if exists "Users can manage own bill items" on public.bill_items;
+create policy "Users can manage own bill items" on public.bill_items
+  for all
+  using (exists (select 1 from public.bills b where b.id = bill_items.bill_id and b.user_id = auth.uid()))
+  with check (exists (select 1 from public.bills b where b.id = bill_items.bill_id and b.user_id = auth.uid()));
 
--- Payments: users can manage payments on their own bills
-create policy "Users can manage own payments" on payments for all using (
-  exists (select 1 from bills where bills.id = payments.bill_id and bills.user_id = auth.uid())
-);
+drop policy if exists "Users can manage own payments" on public.payments;
+create policy "Users can manage own payments" on public.payments
+  for all
+  using (exists (select 1 from public.bills b where b.id = payments.bill_id and b.user_id = auth.uid()))
+  with check (exists (select 1 from public.bills b where b.id = payments.bill_id and b.user_id = auth.uid()));
 
--- Expenses: users can manage their own expenses
-create policy "Users can manage own expenses" on expenses for all using (auth.uid() = user_id);
+drop policy if exists "Users can manage own expenses" on public.expenses;
+create policy "Users can manage own expenses" on public.expenses
+  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
--- Audit logs: users can read their own logs
-create policy "Users can read own audit logs" on audit_logs for select using (auth.uid() = user_id);
+drop policy if exists "Users can read own audit logs" on public.audit_logs;
+create policy "Users can read own audit logs" on public.audit_logs
+  for select using (auth.uid() = user_id);
 
--- Login attempts: admins can manage all, regular users can only read
-create policy "Admins can manage login attempts" on login_attempts for all using (
-  exists (select 1 from users where users.username = current_setting('app.username')::text and users.role = 'admin')
-);
-create policy "Users can read own login attempts" on login_attempts for select using (auth.uid() = id);
+-- login_attempts: no browser policies on purpose. RLS enabled + no policy means
+-- the anon/authenticated roles cannot read or write it.
 
--- ============================================================================
--- TRIGGERS for updated_at
--- ============================================================================
-drop trigger if exists update_users_updated_at on users;
-drop trigger if exists update_business_profiles_updated_at on business_profiles;
-drop trigger if exists update_customers_updated_at on customers;
-drop trigger if exists update_products_updated_at on products;
-drop trigger if exists update_bills_updated_at on bills;
-
-create or replace function update_updated_at_column()
-returns trigger as $$
+-- --------------------------------------------------------------- updated_at
+create or replace function public.update_updated_at_column()
+returns trigger
+language plpgsql
+as $$
 begin
   new.updated_at = now();
   return new;
 end;
-$$ language 'plpgsql';
+$$;
 
-create trigger update_users_updated_at before update on users for each row execute function update_updated_at_column();
-create trigger update_business_profiles_updated_at before update on business_profiles for each row execute function update_updated_at_column();
-create trigger update_customers_updated_at before update on customers for each row execute function update_updated_at_column();
-create trigger update_products_updated_at before update on products for each row execute function update_updated_at_column();
-create trigger update_bills_updated_at before update on bills for each row execute function update_updated_at_column();
+drop trigger if exists update_users_updated_at on public.users;
+create trigger update_users_updated_at before update on public.users
+  for each row execute function public.update_updated_at_column();
+
+drop trigger if exists update_business_profiles_updated_at on public.business_profiles;
+create trigger update_business_profiles_updated_at before update on public.business_profiles
+  for each row execute function public.update_updated_at_column();
+
+drop trigger if exists update_customers_updated_at on public.customers;
+create trigger update_customers_updated_at before update on public.customers
+  for each row execute function public.update_updated_at_column();
+
+drop trigger if exists update_products_updated_at on public.products;
+create trigger update_products_updated_at before update on public.products
+  for each row execute function public.update_updated_at_column();
+
+drop trigger if exists update_bills_updated_at on public.bills;
+create trigger update_bills_updated_at before update on public.bills
+  for each row execute function public.update_updated_at_column();

@@ -1,16 +1,34 @@
 // ============================================================================
-// NARIUS By Abhinash - Supabase Client Configuration
-// Database operations only (no Supabase Auth)
+// NARIUS By Abhinash - Supabase client
+//
+// Only the publishable (anon) key belongs in the browser. Row Level Security
+// decides what a signed-in admin may read or write.
 // ============================================================================
-const SUPABASE_URL = 'https://zytmizxkqrwgkaaqauop.supabase.co';
-const SUPABASE_ANON_KEY = 'sb_publishable_S2ah9q9hFNBae2VBT7heEQ_EmkeDZef';
 
-// Initialize Supabase client
-const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-window.supabase = supabaseClient;
+(function () {
+  'use strict';
 
-// Helper: Get current user ID (from simple login system)
-window.getCurrentUserId = function() {
-  const user = window.isLoggedIn();
-  return user ? user.id : null;
-};
+  const SUPABASE_URL = 'https://zytmizxkqrwgkaaqauop.supabase.co';
+  const SUPABASE_ANON_KEY = 'sb_publishable_S2ah9q9hFNBae2VBT7heEQ_EmkeDZef';
+
+  const lib = window.supabase;
+  if (!lib || typeof lib.createClient !== 'function') {
+    // The CDN script failed to load (offline / blocked). Surface a clear error.
+    console.error('Supabase library failed to load.');
+    window.supabaseClient = null;
+    return;
+  }
+
+  const client = lib.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+    auth: {
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: false,
+      storageKey: 'narius-auth'
+    }
+  });
+
+  window.supabaseClient = client;
+  // Legacy alias used across the app.
+  window.supabase = client;
+})();
