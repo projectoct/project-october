@@ -8,7 +8,7 @@
 // this cache, so a lost phone cannot expose financial data from Cache Storage.
 // ============================================================================
 
-const CACHE_NAME = 'narius-v30';
+const CACHE_NAME = 'narius-v31';
 const CORE = [
   './',
   './index.html',
@@ -32,6 +32,7 @@ const CORE = [
   './js/supabase-client.js',
   './js/login.js',
   './js/icons.js',
+  './js/sync-queue.js',
   './js/db.js',
   './js/billing.js',
   './js/dashboard.js',

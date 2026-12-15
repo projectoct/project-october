@@ -650,6 +650,9 @@
   async function createCustomer(customerData) {
     const userId = requireUser();
     const phone = normaliseCustomerPhone(customerData.phone);
+    if (phone && phone.length !== 10) {
+      throw new Error('Enter a valid 10-digit phone number, or leave it blank.');
+    }
     if (phone) {
       const existing = await findCustomerByPhone(phone);
       if (existing) {
@@ -661,7 +664,7 @@
           .select()
           .single();
         if (error) throw error;
-        return data;
+        return { ...data, merged: true };
       }
     }
     const { data, error } = await client()
@@ -670,7 +673,7 @@
       .select()
       .single();
     if (error) throw error;
-    return data;
+    return { ...data, merged: false };
   }
 
   async function updateCustomer(id, updates) {
@@ -1065,51 +1068,208 @@
   }
 
   // ---------------------------------------------------------------- offline
+  // js/sync-queue.js owns retry, backoff, conflict detection and the
+  // Pending/Syncing/Synced/Failed lifecycle. This layer only adapts IndexedDB
+  // to the queue's storage contract and exposes it to the pages.
 
-  async function syncOfflineData() {
-    if (!isOnline()) return { synced: 0 };
-    const userId = uid();
-    if (!userId) return { synced: 0 };
-    const pending = await idbGetAll('pending_bills');
-    let synced = 0;
-    for (const row of pending) {
-      if (row.user_id && row.user_id !== userId) continue;
-      try {
-        await createBillAtomic({ ...row.payload, client_token: row.payload.client_token || row.id });
-        await idbDelete('pending_bills', row.id);
-        synced++;
-      } catch (error) {
-        console.error('Offline bill sync failed', row.id, error);
-      }
+  const queueStorage = {
+    async get(id) {
+      const database = await openDb();
+      const tx = database.transaction('pending_bills', 'readonly');
+      const request = tx.objectStore('pending_bills').get(id);
+      const row = await new Promise((resolve, reject) => {
+        request.onsuccess = () => resolve(request.result || null);
+        request.onerror = () => reject(request.error);
+      });
+      await txDone(tx);
+      return row || null;
+    },
+    async all() {
+      return idbGetAll('pending_bills');
+    },
+    async put(row) {
+      return idbPut('pending_bills', row);
+    },
+    async remove(id) {
+      return idbDelete('pending_bills', id);
     }
-    return { synced };
+  };
+
+  let syncQueue = null;
+  let syncCounts = { total: 0, pending: 0, syncing: 0, synced: 0, failed: 0, needsAttention: 0 };
+
+  // Offline sends bypass the online guard in createBillAtomic: the queue calls
+  // the same atomic RPC, and its own retry rules decide when to try again.
+  async function sendBillToServer(payload) {
+    const body = {
+      ...payload,
+      client_token: payload.client_token || uuid()
+    };
+    const { data, error } = await client().rpc('create_bill_atomic', { p_payload: body });
+    if (error) throw error;
+    return data;
+  }
+
+  function renderSyncStatus() {
+    document.querySelectorAll('#sync-status').forEach((el) => {
+      const pending = (syncCounts.pending || 0) + (syncCounts.syncing || 0);
+      const failed = syncCounts.failed || 0;
+      let label = 'All bills synced';
+      let cls = 'synced';
+      if (!isOnline()) {
+        label = pending ? pending + ' waiting for connection' : 'Offline';
+        cls = 'offline';
+      } else if (syncCounts.syncing) {
+        label = 'Syncing ' + syncCounts.syncing + '…';
+        cls = 'syncing';
+      } else if (failed) {
+        label = failed + ' need attention';
+        cls = 'failed';
+      } else if (pending) {
+        label = pending + ' pending sync';
+        cls = 'pending';
+      } else if (!syncCounts.total) {
+        label = 'All bills synced';
+      }
+      el.dataset.state = cls;
+      el.classList.toggle('offline', cls === 'offline');
+      el.classList.toggle('has-pending', pending > 0);
+      el.classList.toggle('has-failed', failed > 0);
+      const text = el.querySelector('.sync-status-text');
+      if (text) text.textContent = label;
+      else el.textContent = label;
+      el.title = label;
+    });
+    try {
+      window.dispatchEvent(new CustomEvent('narius:sync-status', { detail: { ...syncCounts } }));
+    } catch (_) {}
+  }
+
+  function getSyncQueue() {
+    if (syncQueue) return syncQueue;
+    if (!window.NariusSyncQueue) return null;
+    syncQueue = window.NariusSyncQueue.createQueue({
+      storage: queueStorage,
+      uuid,
+      send: sendBillToServer,
+      now: () => Date.now(),
+      onChange: () => {
+        // Recompute from storage so the badge only counts this account's bills.
+        refreshSyncStatus().catch(() => {});
+      },
+      logger: console
+    });
+    return syncQueue;
+  }
+
+  async function refreshSyncStatus() {
+    const q = getSyncQueue();
+    if (!q) {
+      renderSyncStatus();
+      return syncCounts;
+    }
+    try {
+      // Only the signed-in business sees its own queued bills in the badge,
+      // matching the sync filter so a shared device never shows another
+      // account's pending work as its own.
+      const userId = uid();
+      const rows = await q.list();
+      const scoped = rows.filter((row) => !row.user_id || !userId || row.user_id === userId);
+      const next = { total: 0, pending: 0, syncing: 0, synced: 0, failed: 0, needsAttention: 0 };
+      scoped.forEach((row) => {
+        next.total += 1;
+        next[row.status] = (next[row.status] || 0) + 1;
+        if (row.status === 'failed') next.needsAttention += 1;
+      });
+      syncCounts = next;
+    } catch (error) {
+      console.warn('Could not read the offline queue', error);
+    }
+    renderSyncStatus();
+    return syncCounts;
+  }
+
+  // Sends every eligible queued bill. Transient failures stay pending with a
+  // backoff; conflicts and validation failures wait for a manual retry.
+  async function syncOfflineData(options) {
+    const opts = options || {};
+    const q = getSyncQueue();
+    const userId = uid();
+    if (!q || !userId) return { synced: 0, pending: 0, failed: 0, attempted: 0 };
+    if (!isOnline() && !opts.force) {
+      await refreshSyncStatus();
+      return { synced: 0, pending: 0, failed: 0, attempted: 0, offline: true };
+    }
+    const result = await q.sync({ userId, force: opts.force === true });
+    await refreshSyncStatus();
+    return result;
   }
 
   async function queueBill(payload) {
-    const id = payload.client_token || uuid();
-    await idbPut('pending_bills', {
-      id,
-      user_id: uid(),
-      payload: { ...payload, client_token: id },
-      created_at: new Date().toISOString()
-    });
-    return id;
+    const q = getSyncQueue();
+    if (!q) throw new Error('The offline queue did not load. Reconnect and try again.');
+    const row = await q.enqueue(payload, uid());
+    await refreshSyncStatus();
+    return row.id;
+  }
+
+  async function listQueuedBills() {
+    const q = getSyncQueue();
+    if (!q) return [];
+    return q.list();
+  }
+
+  async function retryQueuedBill(id) {
+    const q = getSyncQueue();
+    if (!q) throw new Error('The offline queue did not load.');
+    const row = await q.retry(id);
+    await refreshSyncStatus();
+    return row;
+  }
+
+  async function acknowledgeQueuedBill(id) {
+    const q = getSyncQueue();
+    if (!q) return;
+    await q.acknowledge(id);
+    await refreshSyncStatus();
   }
 
   async function pendingBillCount() {
-    try {
-      const rows = await idbGetAll('pending_bills');
-      return rows.length;
-    } catch (_) {
-      return 0;
-    }
+    const counts = await refreshSyncStatus();
+    return (counts.pending || 0) + (counts.syncing || 0) + (counts.failed || 0);
+  }
+
+  // Keeps local records from growing forever without ever hiding an unsynced
+  // bill: only records the server already confirmed are pruned.
+  function pruneSyncedBills(maxAgeMs) {
+    const q = getSyncQueue();
+    return q ? q.pruneSynced(maxAgeMs) : Promise.resolve(0);
+  }
+
+  async function completeAllActiveKots() {
+    requireUser();
+    const { data, error } = await client().rpc('complete_all_active_kots');
+    if (error) throw error;
+    return data;
   }
 
   window.addEventListener('online', () => {
     updateOfflineStatus();
-    syncOfflineData();
+    syncOfflineData().catch((error) => console.warn('Offline bill sync failed', error));
   });
-  window.addEventListener('offline', updateOfflineStatus);
+  window.addEventListener('offline', () => {
+    updateOfflineStatus();
+    renderSyncStatus();
+  });
+  window.addEventListener('load', () => {
+    limitQueueRefresh();
+  });
+
+  function limitQueueRefresh() {
+    // The queue is lazy; pages that show status call refreshSyncStatus after
+    // load. This keeps the first paint instant and avoids work on login.
+    if (syncQueue || document.querySelector('#sync-status')) refreshSyncStatus();
+  }
 
   // ------------------------------------------------------------------ export
 
@@ -1153,6 +1313,7 @@
     getKotsForRange,
     setKotStatus,
     markKotPrinted,
+    completeAllActiveKots,
     attachBillOrder,
     // customers
     getCustomers,
@@ -1201,6 +1362,11 @@
     // offline
     queueBill,
     syncOfflineData,
-    pendingBillCount
+    pendingBillCount,
+    listQueuedBills,
+    retryQueuedBill,
+    acknowledgeQueuedBill,
+    pruneSyncedBills,
+    refreshSyncStatus
   };
 })();

@@ -36,7 +36,8 @@
   function openWhatsApp(phone, text) {
     const number = digits(phone);
     const base = number.length >= 10 ? 'https://wa.me/91' + number : 'https://wa.me/';
-    window.open(base + '?text=' + encodeURIComponent(text), '_blank', 'noopener');
+    const popup = window.open(base + '?text=' + encodeURIComponent(text), '_blank', 'noopener');
+    return Boolean(popup);
   }
 
   // Sends the secure bill link. The customer opens the real bill page, where
@@ -45,48 +46,70 @@
     if (!bill || !bill.public_token) {
       throw new Error('This bill has no secure link yet.');
     }
-    openWhatsApp(phone, messageFor(bill));
+    return { shared: 'link', linkOpened: openWhatsApp(phone, messageFor(bill)) };
   };
 
-  // Tries the native share sheet with the actual PDF file. If file sharing is
-  // not available, the PDF is downloaded and the secure link is opened.
+  // Tries the native share sheet with the actual PDF file. When file sharing is
+  // unavailable the PDF is downloaded and the secure link is opened instead.
+  // The return value states exactly what happened so the caller never claims a
+  // PDF was sent when only a link went out.
   window.shareBillPdf = async function (phone, bill) {
     if (!bill || !bill.public_token) throw new Error('This bill has no secure link yet.');
+
     let file = null;
-    if (typeof window.billPdfBlob === 'function') {
+    let pdfError = null;
+    if (typeof window.billPdfBlob !== 'function') {
+      pdfError = 'PDF generator did not load.';
+    } else {
       try {
+        const snapshot = bill.business_snapshot || {};
         const blob = await window.billPdfBlob(bill, {
-          width: Number(bill.business_snapshot && bill.business_snapshot.receipt_width) || 80
+          width: Number(snapshot.receipt_width) || 80,
+          profile: snapshot
         });
-        file = new File([blob], 'Bill-' + (bill.bill_no || '') + '.pdf', { type: 'application/pdf' });
-      } catch (_) {
+        file = new File([blob], 'Bill-' + (bill.bill_no || 'bill') + '.pdf', { type: 'application/pdf' });
+      } catch (error) {
+        pdfError = (error && error.message) || 'Could not build the PDF.';
         file = null;
       }
     }
 
-    if (file && navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) {
+    if (file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
       try {
         await navigator.share({
           files: [file],
-          title: 'Bill No. ' + bill.bill_no,
-          text: 'Your bill from ' + ((bill.business_snapshot || {}).business_name || 'NARIUS')
+          title: 'Bill No. ' + (bill.bill_no || ''),
+          text: 'Your bill from ' + (((bill.business_snapshot || {}).business_name) || 'NARIUS By Abhinash')
         });
-        return { shared: 'file' };
-      } catch (_) {}
+        return { shared: 'file', downloaded: false, pdfError: null };
+      } catch (error) {
+        // A cancelled share sheet is not a failure; do not open WhatsApp over it.
+        if (error && error.name === 'AbortError') {
+          return { shared: 'cancelled', downloaded: false, pdfError: null };
+        }
+        pdfError = pdfError || (error && error.message) || 'File sharing failed.';
+      }
     }
 
+    let downloaded = false;
     if (file) {
-      const url = URL.createObjectURL(file);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = file.name;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 3000);
+      try {
+        const url = URL.createObjectURL(file);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = file.name;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 3000);
+        downloaded = true;
+      } catch (error) {
+        pdfError = pdfError || (error && error.message) || 'The PDF could not be downloaded.';
+      }
     }
-    openWhatsApp(phone, messageFor(bill));
-    return { shared: 'link', downloaded: Boolean(file) };
+
+    const linkOpened = openWhatsApp(phone, messageFor(bill));
+    return { shared: 'link', downloaded, linkOpened, pdfError };
   };
 
   window.copyBillLink = async function (bill) {

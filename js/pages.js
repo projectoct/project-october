@@ -876,14 +876,16 @@
       const name = ($('c-name')?.value || '').trim();
       if (!name) return toast('Customer name is required.', 'error');
       try {
-        await window.db.createCustomer({
+        const saved = await window.db.createCustomer({
           name,
           phone: ($('c-phone')?.value || '').trim(),
           address: ($('c-address')?.value || '').trim(),
           gst_number: ($('c-gst')?.value || '').trim()
         });
         form.reset();
-        toast('Customer saved.', 'success');
+        toast(saved && saved.merged
+          ? 'Existing customer updated for this phone number.'
+          : 'Customer saved.', 'success');
         await load();
       } catch (error) {
         toast('Could not add customer: ' + error.message, 'error');

@@ -58,11 +58,18 @@
             <button class="btn btn-outline btn-small" id="held-orders-btn" type="button">
               Held <span class="count-badge" id="held-count">0</span>
             </button>
+            <button class="sync-status" id="sync-status" type="button" data-state="synced" title="Offline bills">
+              <span class="status-dot"></span><span class="sync-status-text">All bills synced</span>
+            </button>
             <span class="pos-token-chip" id="token-chip" hidden>Token <strong id="token-label">—</strong></span>
             <span class="pos-bill-label">Bill <strong id="next-bill-label">Auto</strong></span>
             <div class="pos-workspace-actions">
               <a class="btn btn-outline btn-small" href="dashboard.html" title="Back to dashboard" aria-label="Back to dashboard">Dashboard</a>
               <button class="btn btn-icon theme-toggle" id="theme-toggle" aria-label="Toggle dark mode" aria-pressed="false"></button>
+              <button class="btn btn-outline btn-small" id="fullscreen-toggle" type="button" aria-pressed="false" title="Fullscreen">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+                <span class="fullscreen-label">Fullscreen</span>
+              </button>
               <button class="btn btn-outline btn-small" id="new-bill-top" type="button">New</button>
             </div>
           </div>
@@ -276,7 +283,7 @@
               <div class="success-actions">
                 <button class="btn btn-outline btn-block" id="print-bill-btn" type="button">Print Bill</button>
                 <button class="btn btn-outline btn-block" id="pdf-bill-btn" type="button">Download PDF</button>
-                <button class="btn btn-outline btn-block" id="whatsapp-bill-btn" type="button">Share Bill</button>
+                <button class="btn btn-outline btn-block" id="whatsapp-bill-btn" type="button">Share PDF</button>
                 <button class="btn btn-outline btn-block" id="copy-link-btn" type="button">Copy Bill Link</button>
                 <button class="btn btn-outline btn-block" id="print-kot-btn" type="button" hidden>Print Last KOT</button>
                 <button class="btn btn-primary btn-block" id="new-bill-btn" type="button">Start New Bill</button>
@@ -303,6 +310,7 @@
   <script src="js/supabase-client.js"></script>
   <script src="js/login.js"></script>
   <script src="js/icons.js"></script>
+  <script src="js/sync-queue.js"></script>
   <script src="js/db.js"></script>
   <script src="js/receipt.js"></script>
   <script src="js/pdf-generator.js"></script>

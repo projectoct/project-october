@@ -2352,6 +2352,19 @@ body.modal-open { overflow: hidden; }
 
 .toolbar-row .grow { flex: 1; min-width: 200px; }
 
+.toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+@media (max-width: 640px) {
+  .toolbar-actions { margin-left: 0; width: 100%; }
+  .toolbar-actions .btn { flex: 1; justify-content: center; }
+}
+
 .status-filters { display: flex; gap: 8px; flex-wrap: wrap; }
 
 .count-badge {
@@ -3436,6 +3449,73 @@ body[data-page="billing"] .main-content.pos-main {
   padding: 7px 10px;
   font-size: 12.5px;
 }
+
+/* Sync badge: always visible, never claims a bill is safe before the server
+   confirms it. Tap to open the offline bill list and retry. */
+.sync-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 11px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: var(--transition);
+}
+
+.sync-status .status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--success, #2f9e6f);
+  flex: 0 0 auto;
+}
+
+.sync-status[data-state="offline"] { color: var(--text-muted); }
+.sync-status[data-state="offline"] .status-dot { background: var(--text-muted); }
+.sync-status[data-state="pending"],
+.sync-status[data-state="syncing"] { color: #9a6b12; border-color: rgba(196, 145, 33, 0.45); }
+.sync-status[data-state="pending"] .status-dot,
+.sync-status[data-state="syncing"] .status-dot { background: #d29b26; }
+.sync-status[data-state="failed"] { color: #b3342b; border-color: rgba(179, 52, 43, 0.45); }
+.sync-status[data-state="failed"] .status-dot { background: #d0453a; }
+.sync-status.has-pending .status-dot { animation: sync-pulse 1.4s ease-in-out infinite; }
+
+@keyframes sync-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+.sync-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: min(55vh, 460px);
+  overflow-y: auto;
+  margin: 4px 0 10px;
+}
+
+.sync-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.sync-row-main { min-width: 0; }
+.sync-row-main strong { display: block; font-size: 14px; }
+.sync-row-main p { margin: 3px 0 0; font-size: 12px; }
+.sync-row-actions { display: flex; gap: 6px; flex: 0 0 auto; }
 
 body[data-page="billing"] .page-header.pos-header,
 body[data-page="billing"] .active-order-banner {

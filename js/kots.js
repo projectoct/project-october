@@ -47,9 +47,96 @@
     return Number.isFinite(n) ? String(Math.trunc(n)).padStart(3, '0') : String(value);
   }
 
+  const ACTIVE_STATUSES = ['new', 'preparing', 'ready'];
+
+  function activeCount() {
+    return kots.filter((kot) => ACTIVE_STATUSES.includes(kot.status)).length;
+  }
+
+  function updateBulkButton() {
+    const button = $('kots-complete-all');
+    const badge = $('kots-active-count');
+    const count = activeCount();
+    if (badge) badge.textContent = String(count);
+    if (button) {
+      button.disabled = count === 0;
+      button.title = count
+        ? 'Mark ' + count + ' active ticket' + (count === 1 ? '' : 's') + ' as completed'
+        : 'No active kitchen tickets';
+    }
+  }
+
+  // Small accessible confirmation dialog for the bulk action. The count is
+  // repeated inside the message so nobody completes the kitchen by accident.
+  function confirmBulkComplete(count) {
+    return new Promise((resolve) => {
+      const root = document.createElement('div');
+      root.className = 'modal-root';
+      root.innerHTML =
+        '<div class="modal-backdrop" data-modal-cancel></div>' +
+        '<div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="bulk-kot-title">' +
+        '<div class="modal-head"><div><h2 id="bulk-kot-title">Mark all active KOTs complete?</h2>' +
+        '<p>This will complete <strong>' + count + '</strong> active ticket' + (count === 1 ? '' : 's') +
+        '. Completed and cancelled tickets are never changed.</p></div>' +
+        '<button type="button" class="icon-btn" data-modal-cancel aria-label="Close">' +
+        (window.nariusIcon ? window.nariusIcon('close', 18) : '&times;') + '</button></div>' +
+        '<div class="modal-foot"><button type="button" class="btn btn-ghost" data-modal-cancel>Cancel</button>' +
+        '<button type="button" class="btn btn-primary" data-modal-ok>Mark ' + count + ' complete</button></div></div>';
+
+      const finish = (value) => {
+        document.removeEventListener('keydown', onKey);
+        root.remove();
+        resolve(value);
+      };
+      const onKey = (event) => {
+        if (event.key === 'Escape') finish(false);
+      };
+      root.querySelectorAll('[data-modal-cancel]').forEach((el) => {
+        el.addEventListener('click', () => finish(false));
+      });
+      root.querySelector('[data-modal-ok]')?.addEventListener('click', () => finish(true));
+      document.addEventListener('keydown', onKey);
+      document.body.appendChild(root);
+      root.querySelector('[data-modal-ok]')?.focus();
+    });
+  }
+
+  async function completeAllActive() {
+    const count = activeCount();
+    if (!count) {
+      toast('There are no active kitchen tickets.', 'info');
+      return;
+    }
+    const confirmed = await confirmBulkComplete(count);
+    if (!confirmed) return;
+
+    const button = $('kots-complete-all');
+    if (button) {
+      button.disabled = true;
+      button.textContent = 'Completing…';
+    }
+    try {
+      const result = await window.db.completeAllActiveKots();
+      const updated = Number(result && result.updated) || 0;
+      toast(updated
+        ? updated + ' kitchen ticket' + (updated === 1 ? '' : 's') + ' marked complete.'
+        : 'No active kitchen tickets were left to complete.', 'success');
+      await load();
+    } catch (error) {
+      toast('Could not complete the KOTs: ' + (error.message || error), 'error');
+      updateBulkButton();
+    } finally {
+      if (button) {
+        button.innerHTML = 'Mark All Complete <span class="count-badge" id="kots-active-count">' + activeCount() + '</span>';
+        updateBulkButton();
+      }
+    }
+  }
+
   function render() {
     const wrap = $('kots-list');
     if (!wrap) return;
+    updateBulkButton();
     const rows = kots.filter((kot) => !filter || kot.status === filter);
     if (!rows.length) {
       wrap.innerHTML = '<p class="empty-state">No kitchen tickets' + (filter ? ' with this status' : ' yet') + '.</p>';
@@ -131,6 +218,7 @@
       render();
     } catch (error) {
       if (wrap) wrap.innerHTML = '<p class="empty-state">Could not load kitchen tickets: ' + esc(error.message) + '</p>';
+      updateBulkButton();
     }
   }
 
@@ -148,6 +236,7 @@
       });
     });
     $('kots-refresh')?.addEventListener('click', load);
+    $('kots-complete-all')?.addEventListener('click', completeAllActive);
     await load();
   });
 })();

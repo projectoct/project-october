@@ -62,7 +62,12 @@
               <button type="button" class="chip" data-status="ready">Ready</button>
               <button type="button" class="chip" data-status="completed">Completed</button>
             </div>
-            <button class="btn btn-outline" id="kots-refresh" type="button">Refresh</button>
+            <div class="toolbar-actions">
+              <button class="btn btn-primary" id="kots-complete-all" type="button" disabled>
+                Mark All Complete <span class="count-badge" id="kots-active-count">0</span>
+              </button>
+              <button class="btn btn-outline" id="kots-refresh" type="button">Refresh</button>
+            </div>
           </div>
           <p class="text-muted">KOTs show no prices. Reprinting adds a REPRINT label and never creates a duplicate record.</p>
         </div>
@@ -78,6 +83,7 @@
   <script src="js/supabase-client.js"></script>
   <script src="js/login.js"></script>
   <script src="js/icons.js"></script>
+  <script src="js/sync-queue.js"></script>
   <script src="js/db.js"></script>
   <script src="js/print.js"></script>
   <script src="js/kots.js"></script>

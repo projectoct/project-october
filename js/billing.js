@@ -35,6 +35,8 @@
     kotBusy: false,
     locked: false,
     lastBill: null,
+    pendingClientToken: null,
+    willPrintQueued: false,
     nextBill: null,
     lineSeq: 0,
     tokenNo: null,
@@ -57,6 +59,13 @@
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#39;');
+  }
+
+  function isTransientError(error) {
+    if (window.db && window.db.isOnline && !window.db.isOnline()) return true;
+    if (window.NariusSyncQueue) return window.NariusSyncQueue.classifyError(error) === 'transient';
+    return /failed to fetch|network|offline|timeout|timed out|connection/i
+      .test(String((error && error.message) || error || ''));
   }
 
   function formatToken(value) {
@@ -1225,11 +1234,16 @@
     let status = 'paid';
 
     if (state.payment === 'split') {
+      let credit = 0;
       Object.keys(state.split).forEach((method) => {
         const amount = Number(state.split[method]) || 0;
         if (amount > 0) payments.push({ method, amount });
+        if (method === 'credit') credit += amount;
       });
-      if (state.split.credit > 0) status = 'partial';
+      // Mirror the database rule exactly: all-credit is "credit", some credit
+      // is "partial", anything else is "paid".
+      if (credit >= totals.total - 0.01) status = 'credit';
+      else if (credit > 0) status = 'partial';
     } else {
       payments.push({ method: state.payment, amount: totals.total });
       if (state.payment === 'credit') status = 'credit';
@@ -1424,10 +1438,35 @@
 
     try {
       // Every bill belongs to an order so the token is stored once and can be
-      // printed on the bill, every KOT and the order history.
-      const order = await persistOrder('open', true);
+      // printed on the bill, every KOT and the order history. When the device
+      // is offline the order is skipped entirely: the bill is queued with its
+      // original client token and receives its number on sync.
+      let order = state.activeOrder || null;
+      if (window.db.isOnline()) {
+        try {
+          order = await persistOrder('open', true);
+        } catch (orderError) {
+          if (!isTransientError(orderError)) throw orderError;
+          order = state.activeOrder || null;
+        }
+      }
+
       const payload = buildPayload(totals, order);
-      const bill = await window.db.createBillAtomic(payload);
+      let bill = null;
+
+      if (window.db.isOnline()) {
+        try {
+          bill = await window.db.createBillAtomic(payload);
+        } catch (createError) {
+          if (!isTransientError(createError)) throw createError;
+          bill = null;
+        }
+      }
+
+      if (!bill) {
+        await queueCurrentBill(payload, wantsPrint);
+        return;
+      }
 
       // Print status is descriptive only and never touches totals, stock or
       // payments. It is applied after create so a retry can never create a
@@ -1441,6 +1480,7 @@
       }
 
       state.lastBill = bill;
+      state.pendingClientToken = null;
       state.orderStatus = 'billed';
       state.locked = true;
       if (bill.token_no != null) state.tokenNo = bill.token_no;
@@ -1470,6 +1510,243 @@
         button.innerHTML = originalLabel;
       }
     }
+  }
+
+  // ------------------------------------------------------- offline finalize
+
+  function setBillActionsEnabled(enabled, reason) {
+    ['print-bill-btn', 'pdf-bill-btn', 'whatsapp-bill-btn', 'copy-link-btn'].forEach((id) => {
+      const btn = $(id);
+      if (!btn) return;
+      btn.disabled = !enabled;
+      btn.setAttribute('aria-disabled', enabled ? 'false' : 'true');
+      btn.title = enabled ? '' : reason;
+    });
+  }
+
+  async function queueCurrentBill(payload, wantsPrint) {
+    await window.db.queueBill(payload);
+    state.pendingClientToken = payload.client_token;
+    state.willPrintQueued = Boolean(wantsPrint);
+    state.lastBill = null;
+    state.locked = true;
+    state.orderStatus = 'pending_sync';
+    showQueuedSuccess(payload, wantsPrint);
+    toast('Saved on this device. It will sync when the connection returns.', 'info');
+    // A brief network drop often clears immediately; nudge one background try.
+    if (window.db.isOnline()) {
+      window.db.syncOfflineData().catch((error) => console.warn('Queued bill sync failed', error));
+    }
+  }
+
+  function showQueuedSuccess(payload, willPrint) {
+    const cart = $('pos-cart');
+    if (cart) cart.classList.add('locked');
+    const panel = $('bill-success');
+    if (panel) panel.hidden = false;
+    const heading = $('success-heading');
+    if (heading) {
+      heading.textContent = 'Saved on this device · pending sync' +
+        (willPrint ? ' · will print after sync' : '');
+    }
+    const number = $('success-bill-no');
+    if (number) number.textContent = 'Pending';
+    const token = $('success-token');
+    if (token) token.textContent = '—';
+    const status = $('success-status');
+    if (status) {
+      status.textContent = window.db.isOnline() ? 'Uploading…' : 'Waiting for connection';
+      status.dataset.status = 'pending';
+    }
+    const label = $('next-bill-label');
+    if (label) label.textContent = 'After sync';
+    setBillActionsEnabled(false, 'Available once the server confirms this bill.');
+    const bar = $('mobile-cart-bar');
+    if (bar) bar.classList.remove('has-items');
+    const kotButton = $('print-kot-btn');
+    if (kotButton) kotButton.hidden = true;
+    closeMobileCart();
+    document.dispatchEvent(new CustomEvent('narius:bill-queued', {
+      detail: { client_token: payload.client_token, total_amount: payload.total_amount, willPrint }
+    }));
+  }
+
+  // Once the queue confirms the bill, replace the pending panel with the real
+  // bill number, token and working print/PDF/share actions.
+  async function reconcileQueuedBill() {
+    const token = state.pendingClientToken;
+    if (!token) return;
+    let row = null;
+    try {
+      const rows = await window.db.listQueuedBills();
+      row = rows.find((entry) => entry.id === token) || null;
+    } catch (_) {
+      return;
+    }
+    if (!row) return;
+
+    if (row.status === 'failed') {
+      const status = $('success-status');
+      if (status) {
+        status.textContent = row.conflict ? 'Needs review · tap Sync status' : 'Sync failed · tap Sync status';
+        status.dataset.status = 'failed';
+      }
+      return;
+    }
+    if (row.status !== 'synced' || !row.server_bill_id) return;
+
+    try {
+      const bill = await window.db.getBillFull(row.server_bill_id);
+      if (!bill) return;
+      try {
+        await window.db.setBillPrintStatus(bill.id, 'saved');
+        bill.print_status = 'saved';
+      } catch (_) {
+        bill.print_status = bill.print_status || 'saved';
+      }
+      state.pendingClientToken = null;
+      state.willPrintQueued = false;
+      state.lastBill = bill;
+      state.orderStatus = 'billed';
+      state.locked = true;
+      if (bill.token_no != null) state.tokenNo = bill.token_no;
+      if (bill.business_date) state.businessDate = bill.business_date;
+      setBillActionsEnabled(true, '');
+      showSuccess(bill, false);
+      toast('Offline bill synced · Bill No. ' + bill.bill_no + ' · Token ' + formatToken(bill.token_no), 'success');
+      refreshNextBill();
+      refreshHeldCount();
+      await window.db.acknowledgeQueuedBill(row.id);
+    } catch (error) {
+      console.warn('Could not load the synced bill', error);
+    }
+  }
+
+  // ------------------------------------------------------------ sync panel
+
+  async function openSyncPanel() {
+    let rows = [];
+    try {
+      rows = await window.db.listQueuedBills();
+    } catch (_) {
+      rows = [];
+    }
+    const userId = window.db.getCurrentUserId();
+    rows = rows
+      .filter((row) => !row.user_id || !userId || row.user_id === userId)
+      .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+
+    const labels = { pending: 'Pending', syncing: 'Syncing', synced: 'Synced', failed: 'Failed' };
+    const list = rows.length
+      ? rows.map((row) => {
+          const total = Number(row.payload && row.payload.total_amount) || 0;
+          const customer = (row.payload && row.payload.customer_name) || 'Walk-in';
+          const when = new Date(row.created_at).toLocaleString('en-IN', {
+            day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit'
+          });
+          return '<div class="sync-row">' +
+            '<div class="sync-row-main"><strong>' + money(total) + ' · ' + esc(customer) + '</strong>' +
+            '<span class="badge">' + esc(labels[row.status] || row.status) + '</span>' +
+            '<p class="text-muted">' + esc(when) +
+            (row.server_bill_no != null ? ' · Bill No. ' + esc(row.server_bill_no) : '') + '</p>' +
+            (row.last_error ? '<p class="field-error">' + esc(row.last_error) + '</p>' : '') +
+            '</div><div class="sync-row-actions">' +
+            (row.status === 'failed'
+              ? '<button class="btn btn-outline btn-small" data-sync-retry="' + esc(row.id) + '">Retry</button>'
+              : '') +
+            (row.status === 'synced'
+              ? '<button class="btn btn-ghost btn-small" data-sync-clear="' + esc(row.id) + '">Clear</button>'
+              : '') +
+            '</div></div>';
+        }).join('')
+      : '<p class="empty-state">No bills are waiting to sync.</p>';
+
+    openModal(
+      '<div class="modal-head"><div><h2>Offline bills</h2>' +
+      '<p>Bills saved on this device while the connection was down. Nothing is lost.</p></div>' +
+      '<button type="button" class="icon-btn" data-modal-close aria-label="Close">' + window.nariusIcon('close', 18) + '</button></div>' +
+      '<div class="sync-list">' + list + '</div>' +
+      '<div class="modal-foot"><button type="button" class="btn btn-ghost" data-modal-close>Close</button>' +
+      '<button type="button" class="btn btn-primary" id="sync-now-btn">Sync now</button></div>',
+      {
+        after: (root) => {
+          root.querySelector('#sync-now-btn')?.addEventListener('click', async (event) => {
+            const btn = event.currentTarget;
+            btn.disabled = true;
+            btn.textContent = 'Syncing…';
+            try {
+              const result = await window.db.syncOfflineData({ force: true });
+              toast(
+                result.failed ? 'Sync finished · some bills need attention.' : 'Sync finished.',
+                result.failed ? 'error' : 'success'
+              );
+            } catch (err) {
+              toast('Could not sync: ' + (err.message || err), 'error');
+            }
+            closeModal();
+            openSyncPanel();
+          });
+          root.querySelectorAll('[data-sync-retry]').forEach((btn) => {
+            btn.addEventListener('click', async () => {
+              btn.disabled = true;
+              try {
+                await window.db.retryQueuedBill(btn.dataset.syncRetry);
+                await window.db.syncOfflineData({ force: true });
+              } catch (err) {
+                toast('Could not retry: ' + (err.message || err), 'error');
+              }
+              closeModal();
+              openSyncPanel();
+            });
+          });
+          root.querySelectorAll('[data-sync-clear]').forEach((btn) => {
+            btn.addEventListener('click', async () => {
+              try { await window.db.acknowledgeQueuedBill(btn.dataset.syncClear); } catch (_) {}
+              closeModal();
+              openSyncPanel();
+            });
+          });
+        }
+      }
+    );
+  }
+
+  // ------------------------------------------------------------- fullscreen
+
+  function fullscreenElement() {
+    return document.fullscreenElement || document.webkitFullscreenElement || null;
+  }
+
+  function toggleFullscreen() {
+    const root = document.documentElement;
+    try {
+      if (fullscreenElement()) {
+        const exit = document.exitFullscreen || document.webkitExitFullscreen;
+        if (exit) exit.call(document);
+        return;
+      }
+      const request = root.requestFullscreen || root.webkitRequestFullscreen;
+      if (!request) {
+        toast('Fullscreen is not available in this browser.', 'error');
+        return;
+      }
+      const result = request.call(root);
+      if (result && typeof result.catch === 'function') {
+        result.catch(() => toast('Fullscreen was blocked by the browser.', 'error'));
+      }
+    } catch (_) {
+      toast('Fullscreen is not available in this browser.', 'error');
+    }
+  }
+
+  function syncFullscreenButton() {
+    const btn = $('fullscreen-toggle');
+    if (!btn) return;
+    const active = Boolean(fullscreenElement());
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    btn.title = active ? 'Exit fullscreen' : 'Fullscreen';
+    const label = btn.querySelector('.fullscreen-label');
+    if (label) label.textContent = active ? 'Exit' : 'Fullscreen';
   }
 
   // Hold writes only an order. No bill, payment, stock movement or revenue is
@@ -1513,6 +1790,7 @@
     if (panel) panel.hidden = false;
     const heading = $('success-heading');
     if (heading) heading.textContent = willPrint ? 'Bill saved · printing' : 'Bill saved · unprinted';
+    setBillActionsEnabled(true, '');
     const number = $('success-bill-no');
     if (number) number.textContent = String(bill.bill_no);
     const token = $('success-token');
@@ -1559,6 +1837,8 @@
     state.kotBusy = false;
     state.locked = false;
     state.lastBill = null;
+    state.pendingClientToken = null;
+    state.willPrintQueued = false;
     state.tokenNo = null;
     state.businessDate = null;
 
@@ -1575,6 +1855,7 @@
 
     const panel = $('bill-success');
     if (panel) panel.hidden = true;
+    setBillActionsEnabled(true, '');
     const cart = $('pos-cart');
     if (cart) cart.classList.remove('locked');
     const button = $('generate-bill-btn');
@@ -1712,13 +1993,32 @@
     }
   }
 
-  function shareWhatsApp() {
+  async function shareWhatsApp() {
     if (!state.lastBill) return;
-    if (typeof window.shareBillWhatsApp !== 'function') {
+    if (state.lastBill.pending_sync) {
+      toast('This bill has not synced yet. Share it once the server confirms it.', 'error');
+      return;
+    }
+    if (typeof window.shareBillPdf !== 'function') {
       toast('Sharing helper did not load.', 'error');
       return;
     }
-    window.shareBillWhatsApp(state.lastBill.customer_phone, state.lastBill);
+    try {
+      const result = await window.shareBillPdf(state.lastBill.customer_phone, state.lastBill);
+      if (result && result.shared === 'file') {
+        toast('Bill PDF shared.', 'success');
+      } else if (result && result.shared === 'cancelled') {
+        toast('Sharing cancelled. Nothing was sent.', 'info');
+      } else if (result && result.downloaded) {
+        toast('PDF downloaded. WhatsApp opened — attach the PDF to the chat.', 'info');
+      } else if (result && result.linkOpened === false) {
+        toast('The PDF could not be attached and the WhatsApp window was blocked. Allow pop-ups and try again.', 'error');
+      } else {
+        toast('WhatsApp opened with the secure bill link. This browser cannot attach the PDF directly.', 'info');
+      }
+    } catch (err) {
+      toast('Could not share the bill: ' + (err.message || err), 'error');
+    }
   }
 
   function printLastKot() {
@@ -1955,6 +2255,13 @@
     $('copy-link-btn')?.addEventListener('click', copyLink);
     $('whatsapp-bill-btn')?.addEventListener('click', shareWhatsApp);
     $('print-kot-btn')?.addEventListener('click', printLastKot);
+    $('fullscreen-toggle')?.addEventListener('click', toggleFullscreen);
+    $('sync-status')?.addEventListener('click', openSyncPanel);
+    document.addEventListener('fullscreenchange', syncFullscreenButton);
+    document.addEventListener('webkitfullscreenchange', syncFullscreenButton);
+    window.addEventListener('narius:sync-status', () => {
+      reconcileQueuedBill().catch(() => {});
+    });
 
     $('mobile-cart-bar')?.addEventListener('click', () => {
       if ($('pos-cart')?.classList.contains('mobile-open')) closeMobileCart();
@@ -2004,6 +2311,9 @@
     state.orderClientToken = newToken();
     window.db.updateOfflineStatus();
     bindEvents();
+    syncFullscreenButton();
+    window.db.refreshSyncStatus();
+    window.db.syncOfflineData().catch((error) => console.warn('Queued bill sync failed', error));
     setPayment('cash');
     renderOrderType();
     renderDiscountUi();
